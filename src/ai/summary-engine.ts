@@ -9,14 +9,14 @@ interface SummaryContext {
 
 /**
  * Analyzes conversation and generates a session summary
- * This is a placeholder that returns mock analysis
+ * LOCAL MOCK MODE: Returns instant mock analysis with no network delay
  * In production, this would call OpenAI for intelligent analysis
  */
 export async function generateSessionSummary(
   context: SummaryContext,
 ): Promise<SessionSummary> {
-  // Simulate AI processing time
-  await new Promise((resolve) => setTimeout(resolve, 2000))
+  // LOCAL MOCK MODE: Return instantly, no network delay
+  // await new Promise((resolve) => setTimeout(resolve, 2000))
 
   const { messages } = context
   const userMessages = messages.filter((m) => m.role === 'user')

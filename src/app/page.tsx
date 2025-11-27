@@ -9,6 +9,7 @@ import {
   GlassCard,
   SectionTitle,
 } from '@/components'
+import { useUser } from '@/hooks/useUser'
 import {
   ArrowRight,
   Target,
@@ -19,6 +20,7 @@ import {
   Clock,
   Users,
   Sparkles,
+  LogIn,
 } from 'lucide-react'
 
 const steps = [
@@ -68,6 +70,8 @@ const benefits = [
 ]
 
 export default function LandingPage() {
+  const { user } = useUser()
+
   return (
     <div className="relative min-h-screen overflow-hidden">
       <AnimatedBackground />
@@ -82,11 +86,24 @@ export default function LandingPage() {
               </div>
               <span className="text-xl font-semibold">Syron</span>
             </div>
-            <Link href="/dashboard">
-              <Button variant="ghost" className="rounded-xl">
-                Dashboard
-              </Button>
-            </Link>
+            {user ? (
+              <Link href="/dashboard">
+                <Button variant="ghost" className="rounded-xl">
+                  Dashboard
+                </Button>
+              </Link>
+            ) : (
+              <div className="flex gap-2">
+                <Link href="/auth/login">
+                  <Button variant="ghost" className="rounded-xl">
+                    Login
+                  </Button>
+                </Link>
+                <Link href="/auth/signup">
+                  <Button className="rounded-xl">Sign Up</Button>
+                </Link>
+              </div>
+            )}
           </div>
         </Container>
       </nav>
@@ -130,20 +147,40 @@ export default function LandingPage() {
                 transition={{ duration: 0.5, delay: 0.6 }}
                 className="mt-8 flex flex-col justify-center gap-4 sm:flex-row"
               >
-                <Link href="/train">
+                <Link href={user ? '/train' : '/auth/login'}>
                   <Button className="btn-primary w-full rounded-2xl px-8 py-6 text-lg sm:w-auto">
-                    Start Training
-                    <ArrowRight className="ml-2 h-5 w-5" />
+                    {user ? (
+                      <>
+                        Start Training
+                        <ArrowRight className="ml-2 h-5 w-5" />
+                      </>
+                    ) : (
+                      <>
+                        Get Started
+                        <LogIn className="ml-2 h-5 w-5" />
+                      </>
+                    )}
                   </Button>
                 </Link>
-                <Link href="/dashboard">
-                  <Button
-                    variant="ghost"
-                    className="btn-glass w-full rounded-2xl px-8 py-6 text-lg sm:w-auto"
-                  >
-                    View Dashboard
-                  </Button>
-                </Link>
+                {user ? (
+                  <Link href="/dashboard">
+                    <Button
+                      variant="ghost"
+                      className="btn-glass w-full rounded-2xl px-8 py-6 text-lg sm:w-auto"
+                    >
+                      View Dashboard
+                    </Button>
+                  </Link>
+                ) : (
+                  <Link href="/auth/signup">
+                    <Button
+                      variant="ghost"
+                      className="btn-glass w-full rounded-2xl px-8 py-6 text-lg sm:w-auto"
+                    >
+                      Sign Up
+                    </Button>
+                  </Link>
+                )}
               </motion.div>
             </GlassCard>
           </motion.div>
@@ -234,10 +271,19 @@ export default function LandingPage() {
                 Start practicing now and see immediate improvement in your
                 appointment setting ability.
               </p>
-              <Link href="/train">
+              <Link href={user ? '/train' : '/auth/login'}>
                 <Button className="btn-primary rounded-2xl px-8 py-6 text-lg">
-                  Start Your First Session
-                  <ArrowRight className="ml-2 h-5 w-5" />
+                  {user ? (
+                    <>
+                      Start Your First Session
+                      <ArrowRight className="ml-2 h-5 w-5" />
+                    </>
+                  ) : (
+                    <>
+                      Get Started
+                      <LogIn className="ml-2 h-5 w-5" />
+                    </>
+                  )}
                 </Button>
               </Link>
             </GlassCard>

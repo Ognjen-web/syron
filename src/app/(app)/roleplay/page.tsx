@@ -1,6 +1,13 @@
 'use client'
 
-import { Suspense, useEffect, useRef, useState, useCallback } from 'react'
+import {
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+  useCallback,
+  useMemo,
+} from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Button } from '@/components/ui/button'
@@ -26,7 +33,6 @@ import {
   useConversationStore,
   useMessages,
   useIsTyping,
-  useSessionConfig,
   useIsSessionActive,
 } from '@/state/useConversationStore'
 import {
@@ -49,13 +55,18 @@ function RoleplayContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const templateId = searchParams.get('template')
-  const scrollRef = useRef<HTMLDivElement>(null)
+  const scrollAreaRef = useRef<React.ElementRef<typeof ScrollArea>>(null)
   const [sessionDuration, setSessionDuration] = useState(0)
 
   const messages = useMessages()
   const isTyping = useIsTyping()
   const isSessionActive = useIsSessionActive()
-  const config = useSessionConfig()
+  // Use individual selectors to avoid object recreation
+  const goal = useConversationStore((state) => state.goal)
+  const persona = useConversationStore((state) => state.persona)
+  const industry = useConversationStore((state) => state.industry)
+  const tone = useConversationStore((state) => state.tone)
+  const objections = useConversationStore((state) => state.objections)
 
   const {
     addMessage,
@@ -72,33 +83,66 @@ function RoleplayContent() {
   // Load template if provided
   useEffect(() => {
     if (templateId) {
-      const template = QUICK_START_TEMPLATES.find((t) => t.id === templateId)
-      if (template) {
-        if (template.config.goal) setGoal(template.config.goal)
-        if (template.config.persona) setPersona(template.config.persona)
-        if (template.config.industry) setIndustry(template.config.industry)
-        if (template.config.tone) setTone(template.config.tone)
-        if (template.config.objections)
-          setObjections(template.config.objections)
-        startSession()
+      let isMounted = true
+      let isLoading = false
+      
+      const loadTemplate = async () => {
+        // Prevent duplicate calls
+        if (isLoading) {
+          console.log('Template loading already in progress, skipping...')
+          return
+        }
+        
+        isLoading = true
+        const template = QUICK_START_TEMPLATES.find((t) => t.id === templateId)
+        if (template && isMounted) {
+          if (template.config.goal) setGoal(template.config.goal)
+          if (template.config.persona) setPersona(template.config.persona)
+          if (template.config.industry) setIndustry(template.config.industry)
+          if (template.config.tone) setTone(template.config.tone)
+          if (template.config.objections)
+            setObjections(template.config.objections)
+          await startSession()
+        }
+        isLoading = false
+      }
+      
+      loadTemplate()
+      
+      return () => {
+        isMounted = false
       }
     }
-  }, [
-    templateId,
-    setGoal,
-    setPersona,
-    setIndustry,
-    setTone,
-    setObjections,
-    startSession,
-  ])
+  }, [templateId, setGoal, setPersona, setIndustry, setTone, setObjections, startSession])
 
   // Auto-scroll to bottom when messages change
   useEffect(() => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollTop = scrollRef.current.scrollHeight
-    }
-  }, [messages, isTyping])
+    // Use setTimeout to avoid infinite loops and ensure DOM is ready
+    const timeoutId = setTimeout(() => {
+      if (scrollAreaRef.current) {
+        // Find the viewport element inside ScrollArea
+        // Try multiple selectors for compatibility
+        const viewport =
+          (scrollAreaRef.current.querySelector(
+            '[data-radix-scroll-area-viewport]',
+          ) as HTMLElement) ||
+          (scrollAreaRef.current.querySelector(
+            '.rt-ScrollAreaViewport',
+          ) as HTMLElement) ||
+          (scrollAreaRef.current.firstElementChild?.firstElementChild as HTMLElement)
+
+        if (viewport && viewport.scrollHeight > viewport.clientHeight) {
+          // Use scrollTo to avoid triggering re-renders
+          viewport.scrollTo({
+            top: viewport.scrollHeight,
+            behavior: 'auto',
+          })
+        }
+      }
+    }, 50)
+
+    return () => clearTimeout(timeoutId)
+  }, [messages.length, isTyping])
 
   // Session timer
   useEffect(() => {
@@ -114,72 +158,86 @@ function RoleplayContent() {
   // Generate opening message when session starts
   useEffect(() => {
     if (isSessionActive && messages.length === 0) {
+      let isMounted = true
       const initSession = async () => {
         setTyping(true)
         const opening = await generateOpeningMessage({
-          goal: config.goal,
-          persona: config.persona,
-          industry: config.industry,
-          tone: config.tone,
-          objections: config.objections,
+          goal,
+          persona,
+          industry,
+          tone,
+          objections,
           messageHistory: [],
         })
         setTyping(false)
-        addMessage(opening)
+        // Only add message if component is still mounted and no messages were added
+        if (isMounted && useConversationStore.getState().messages.length === 0) {
+          await addMessage(opening)
+        }
       }
       initSession()
+      
+      return () => {
+        isMounted = false
+      }
     }
-  }, [isSessionActive, messages.length, config, addMessage, setTyping])
+  }, [isSessionActive, messages.length, goal, persona, industry, tone, objections, addMessage, setTyping])
 
   // Handle sending a message
   const handleSend = useCallback(
     async (text: string) => {
       // Add user message
-      addMessage({ role: 'user', text })
+      await addMessage({ role: 'user', text })
+
+      // Get current messages for context
+      const currentMessages = useConversationStore.getState().messages
 
       // Generate AI response
       setTyping(true)
       const response = await generateAIResponse(text, {
-        goal: config.goal,
-        persona: config.persona,
-        industry: config.industry,
-        tone: config.tone,
-        objections: config.objections,
+        goal,
+        persona,
+        industry,
+        tone,
+        objections,
         messageHistory: [
-          ...messages,
+          ...currentMessages,
           { id: '', role: 'user', text, timestamp: new Date() },
         ],
       })
       setTyping(false)
-      addMessage(response)
+      await addMessage(response)
     },
-    [addMessage, setTyping, config, messages]
+    [addMessage, setTyping, goal, persona, industry, tone, objections]
   )
 
   // Handle regenerating last AI response
   const handleRegenerate = useCallback(async () => {
+    // Get current messages
+    const currentMessages = useConversationStore.getState().messages
+    
     // Find last user message
-    const lastUserMessage = [...messages]
+    const lastUserMessage = [...currentMessages]
       .reverse()
       .find((m) => m.role === 'user')
     if (!lastUserMessage) return
 
     setTyping(true)
     const response = await generateAIResponse(lastUserMessage.text, {
-      goal: config.goal,
-      persona: config.persona,
-      industry: config.industry,
-      tone: config.tone,
-      objections: config.objections,
-      messageHistory: messages.slice(0, -1), // Exclude last AI response
+      goal,
+      persona,
+      industry,
+      tone,
+      objections,
+      messageHistory: currentMessages.slice(0, -1), // Exclude last AI response
     })
     setTyping(false)
     addMessage(response)
-  }, [addMessage, setTyping, config, messages])
+  }, [addMessage, setTyping, goal, persona, industry, tone, objections])
 
   // Handle ending session
-  const handleEndSession = useCallback(() => {
-    endSession()
+  const handleEndSession = useCallback(async () => {
+    await endSession()
     router.push('/summary')
   }, [endSession, router])
 
@@ -190,8 +248,36 @@ function RoleplayContent() {
     return `${mins}:${secs.toString().padStart(2, '0')}`
   }
 
+  // Memoize messages content to prevent ScrollArea re-renders
+  const messagesContent = useMemo(
+    () => (
+      <div className="space-y-4">
+        <AnimatePresence>
+          {messages.map((message) => (
+            <ChatBubble
+              key={message.id}
+              role={message.role}
+              text={message.text}
+              timestamp={message.timestamp}
+              showTimestamp
+            />
+          ))}
+
+          {isTyping && <TypingIndicator />}
+        </AnimatePresence>
+
+        {messages.length === 0 && !isTyping && (
+          <div className="py-12 text-center text-muted-foreground">
+            <p>Starting conversation...</p>
+          </div>
+        )}
+      </div>
+    ),
+    [messages, isTyping],
+  )
+
   // Redirect if no session config
-  if (!isSessionActive && !config.goal && !templateId) {
+  if (!isSessionActive && !goal && !templateId) {
     return (
       <Container size="md">
         <GlassCard className="py-12 text-center">
@@ -231,51 +317,51 @@ function RoleplayContent() {
             </div>
 
             {/* Goal */}
-            {config.goal && (
+            {goal && (
               <div className="space-y-1">
                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
                   <Target className="h-4 w-4" />
                   <span>Goal</span>
                 </div>
                 <p className="font-medium">
-                  {TRAINING_GOALS[config.goal]?.label || config.goal}
+                  {TRAINING_GOALS[goal]?.label || goal}
                 </p>
               </div>
             )}
 
             {/* Persona */}
-            {config.persona && (
+            {persona && (
               <div className="space-y-1">
                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
                   <User className="h-4 w-4" />
                   <span>Prospect</span>
                 </div>
                 <p className="font-medium">
-                  {PROSPECT_PERSONAS[config.persona]?.label || config.persona}
-                  {config.industry && (
+                  {PROSPECT_PERSONAS[persona]?.label || persona}
+                  {industry && (
                     <span className="font-normal text-muted-foreground">
                       {' '}
-                      in {INDUSTRIES[config.industry]?.label}
+                      in {INDUSTRIES[industry]?.label}
                     </span>
                   )}
                 </p>
-                {config.tone && (
+                {tone && (
                   <Badge variant="outline" className="text-xs">
-                    {PROSPECT_TONES[config.tone]?.label} tone
+                    {PROSPECT_TONES[tone]?.label} tone
                   </Badge>
                 )}
               </div>
             )}
 
             {/* Objections */}
-            {config.objections.length > 0 && (
+            {objections.length > 0 && (
               <div className="space-y-2">
                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
                   <AlertTriangle className="h-4 w-4" />
                   <span>Objections</span>
                 </div>
                 <div className="flex flex-wrap gap-1">
-                  {config.objections.map((obj) => (
+                  {objections.map((obj) => (
                     <Badge key={obj} variant="secondary" className="text-xs">
                       {OBJECTIONS[obj as Objection]?.label || obj}
                     </Badge>
@@ -315,8 +401,8 @@ function RoleplayContent() {
             <div>
               <p className="font-medium">AI Prospect</p>
               <p className="text-xs text-muted-foreground">
-                {config.persona
-                  ? PROSPECT_PERSONAS[config.persona]?.label
+                {persona
+                  ? PROSPECT_PERSONAS[persona]?.label
                   : 'Ready to role-play'}
               </p>
             </div>
@@ -334,28 +420,8 @@ function RoleplayContent() {
           </div>
 
           {/* Messages */}
-          <ScrollArea ref={scrollRef} className="flex-1 p-4">
-            <div className="space-y-4">
-              <AnimatePresence>
-                {messages.map((message) => (
-                  <ChatBubble
-                    key={message.id}
-                    role={message.role}
-                    text={message.text}
-                    timestamp={message.timestamp}
-                    showTimestamp
-                  />
-                ))}
-
-                {isTyping && <TypingIndicator />}
-              </AnimatePresence>
-
-              {messages.length === 0 && !isTyping && (
-                <div className="py-12 text-center text-muted-foreground">
-                  <p>Starting conversation...</p>
-                </div>
-              )}
-            </div>
+          <ScrollArea ref={scrollAreaRef} className="flex-1 p-4">
+            {messagesContent}
           </ScrollArea>
 
           {/* Input Bar */}

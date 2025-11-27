@@ -47,7 +47,7 @@ export default function SummaryPage() {
   const messages = useMessages()
   const existingSummary = useSummary()
   const config = useSessionConfig()
-  const { setSummary, resetAll } = useConversationStore()
+  const { setSummary, saveSummaryToDB, resetAll } = useConversationStore()
 
   const [isLoading, setIsLoading] = useState(!existingSummary)
   const [summary, setLocalSummary] = useState<SessionSummary | null>(
@@ -57,24 +57,55 @@ export default function SummaryPage() {
   // Generate summary on mount if not already generated
   useEffect(() => {
     if (!existingSummary && messages.length > 0) {
+      let isMounted = true
+      let isGenerating = false
+      
       const generateSummary = async () => {
+        // Prevent duplicate calls
+        if (isGenerating) {
+          console.log('Summary generation already in progress, skipping...')
+          return
+        }
+        
+        isGenerating = true
         setIsLoading(true)
-        const result = await generateSessionSummary({
-          messages,
-          goal: config.goal,
-          persona: config.persona,
-          objections: config.objections,
-        })
-        setLocalSummary(result)
-        setSummary(result)
-        setIsLoading(false)
+        
+        try {
+          const result = await generateSessionSummary({
+            messages,
+            goal: config.goal,
+            persona: config.persona,
+            objections: config.objections,
+          })
+          
+          // Only update if component is still mounted
+          if (isMounted) {
+            setLocalSummary(result)
+            setSummary(result)
+            // Save to database
+            await saveSummaryToDB(result)
+            setIsLoading(false)
+          }
+        } catch (error) {
+          console.error('Error generating summary:', error)
+          if (isMounted) {
+            setIsLoading(false)
+          }
+        } finally {
+          isGenerating = false
+        }
       }
+      
       generateSummary()
+      
+      return () => {
+        isMounted = false
+      }
     } else if (existingSummary) {
       setLocalSummary(existingSummary)
       setIsLoading(false)
     }
-  }, [existingSummary, messages, config, setSummary])
+  }, [existingSummary, messages.length, config.goal, config.persona, config.objections, setSummary, saveSummaryToDB])
 
   const handleNewSession = () => {
     resetAll()
@@ -228,7 +259,12 @@ export default function SummaryPage() {
                   <AccordionContent>
                     <Separator />
                     <div className="max-h-96 space-y-3 overflow-y-auto p-4">
-                      {messages.map((message) => (
+                      {messages
+                        .filter((msg, index, self) => 
+                          // Remove duplicates by checking if this is the first occurrence of this ID
+                          index === self.findIndex(m => m.id === msg.id)
+                        )
+                        .map((message) => (
                         <ChatBubble
                           key={message.id}
                           role={message.role}

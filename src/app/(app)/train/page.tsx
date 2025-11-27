@@ -77,7 +77,7 @@ export default function TrainPage() {
     }
   }
 
-  const handleNext = () => {
+  const handleNext = async () => {
     if (currentStep < 3) {
       setCurrentStep(currentStep + 1)
     } else {
@@ -87,7 +87,7 @@ export default function TrainPage() {
       if (selectedIndustry) setIndustry(selectedIndustry)
       if (selectedTone) setTone(selectedTone)
       setObjections(selectedObjections)
-      startSession()
+      await startSession()
       router.push('/roleplay')
     }
   }

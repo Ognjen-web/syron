@@ -102,17 +102,17 @@ const CLOSING_RESPONSES = [
 
 /**
  * Generates an AI response based on the conversation context
- * This is a placeholder that returns mock responses
+ * LOCAL MOCK MODE: Returns instant mock responses with no network delay
  * In production, this would call OpenAI or another LLM
  */
 export async function generateAIResponse(
   userMessage: string,
   context: ConversationContext,
 ): Promise<AIResponse> {
-  // Simulate network delay
-  await new Promise((resolve) =>
-    setTimeout(resolve, 1000 + Math.random() * 1500),
-  )
+  // LOCAL MOCK MODE: Return instantly, no network delay
+  // await new Promise((resolve) =>
+  //   setTimeout(resolve, 1000 + Math.random() * 1500),
+  // )
 
   const messageCount = context.messageHistory.length
   const { tone, objections } = context
@@ -168,7 +168,8 @@ export async function generateAIResponse(
 export async function generateOpeningMessage(
   context: ConversationContext,
 ): Promise<AIResponse> {
-  await new Promise((resolve) => setTimeout(resolve, 800))
+  // LOCAL MOCK MODE: Return instantly, no network delay
+  // await new Promise((resolve) => setTimeout(resolve, 800))
 
   const { persona, tone } = context
 
